@@ -47,6 +47,50 @@ impl Algorithm for HmmAlgorithm {
             return Err(anyhow!("Empty states or observations sequence."));
         }
 
+        // Validate matrix dimensions up-front to avoid out-of-bounds panics.
+        let num_obs_symbols = parsed.observations.len();
+        if parsed.start_prob.len() != num_states {
+            return Err(anyhow!(
+                "start_prob length {} does not match number of states {}",
+                parsed.start_prob.len(),
+                num_states
+            ));
+        }
+        if parsed.trans_prob.len() != num_states {
+            return Err(anyhow!(
+                "trans_prob must have {} rows, got {}",
+                num_states,
+                parsed.trans_prob.len()
+            ));
+        }
+        for (i, row) in parsed.trans_prob.iter().enumerate() {
+            if row.len() != num_states {
+                return Err(anyhow!(
+                    "trans_prob row {} has length {}, expected {}",
+                    i,
+                    row.len(),
+                    num_states
+                ));
+            }
+        }
+        if parsed.emit_prob.len() != num_states {
+            return Err(anyhow!(
+                "emit_prob must have {} rows, got {}",
+                num_states,
+                parsed.emit_prob.len()
+            ));
+        }
+        for (i, row) in parsed.emit_prob.iter().enumerate() {
+            if row.len() != num_obs_symbols {
+                return Err(anyhow!(
+                    "emit_prob row {} has length {}, expected {}",
+                    i,
+                    row.len(),
+                    num_obs_symbols
+                ));
+            }
+        }
+
         let mode = parsed.mode.as_deref().unwrap_or("viterbi");
 
         // Map observation string to index

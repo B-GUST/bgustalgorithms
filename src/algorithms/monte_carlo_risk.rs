@@ -24,6 +24,11 @@ struct MonteCarloRiskResultData {
     risk_level: String,
 }
 
+/// Hard upper bound on Monte Carlo iterations (DoS guard).
+const MAX_SIM_ITERATIONS: usize = 100_000;
+/// Hard upper bound on total simulated work (iterations * num_docs).
+const MAX_TOTAL_SIMULATIONS: usize = 10_000_000;
+
 impl Algorithm for MonteCarloRiskAlgorithm {
     fn metadata(&self) -> AlgorithmMetadata {
         AlgorithmMetadata {
@@ -44,6 +49,23 @@ impl Algorithm for MonteCarloRiskAlgorithm {
 
         if parsed.iterations == 0 || parsed.num_docs == 0 {
             return Err(anyhow!("iterations and num_docs must be > 0."));
+        }
+        // Bound iterations and total simulation work (DoS guard).
+        if parsed.iterations > MAX_SIM_ITERATIONS {
+            return Err(anyhow!(
+                "iterations {} exceeds cap {}",
+                parsed.iterations, MAX_SIM_ITERATIONS
+            ));
+        }
+        let total_ops = parsed
+            .iterations
+            .checked_mul(parsed.num_docs)
+            .ok_or_else(|| anyhow!("iterations * num_docs overflows"))?;
+        if total_ops > MAX_TOTAL_SIMULATIONS {
+            return Err(anyhow!(
+                "total simulations {} exceeds cap {}",
+                total_ops, MAX_TOTAL_SIMULATIONS
+            ));
         }
 
         use rand::Rng;

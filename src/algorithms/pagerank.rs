@@ -22,6 +22,9 @@ struct PageRankResultData {
     converged: bool,
 }
 
+/// Hard upper bound on iterations (DoS guard).
+const MAX_ITERATIONS: usize = 100_000;
+
 impl Algorithm for PageRankAlgorithm {
     fn metadata(&self) -> AlgorithmMetadata {
         AlgorithmMetadata {
@@ -47,6 +50,9 @@ impl Algorithm for PageRankAlgorithm {
 
         let damping = parsed.damping_factor.unwrap_or(0.85);
         let max_iter = parsed.max_iterations.unwrap_or(100);
+        if max_iter > MAX_ITERATIONS {
+            return Err(anyhow!("max_iterations {} exceeds cap {}", max_iter, MAX_ITERATIONS));
+        }
         let tol = parsed.tolerance.unwrap_or(1e-6);
 
         let initial_score = 1.0 / (n as f64);

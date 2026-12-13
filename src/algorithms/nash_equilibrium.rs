@@ -28,6 +28,9 @@ struct NashResultData {
     converged: bool,
 }
 
+/// Hard upper bound on fictitious-play iterations (DoS guard).
+const MAX_ITERATIONS: usize = 100_000;
+
 impl Algorithm for NashEquilibriumAlgorithm {
     fn metadata(&self) -> AlgorithmMetadata {
         AlgorithmMetadata {
@@ -51,8 +54,38 @@ impl Algorithm for NashEquilibriumAlgorithm {
         if n_rows == 0 || n_cols == 0 {
             return Err(anyhow!("Payoff matrices must be non-empty."));
         }
+        // Validate rectangular shape of row_payoffs (avoid OOB on jagged rows).
+        for (i, row) in parsed.matrix.row_payoffs.iter().enumerate() {
+            if row.len() != n_cols {
+                return Err(anyhow!(
+                    "row_payoffs row {} has length {}, expected {}",
+                    i, row.len(), n_cols
+                ));
+            }
+        }
+        // Validate col_payoffs matches the same (n_rows x n_cols) shape.
+        if parsed.matrix.col_payoffs.len() != n_rows {
+            return Err(anyhow!(
+                "col_payoffs must have {} rows, got {}",
+                n_rows, parsed.matrix.col_payoffs.len()
+            ));
+        }
+        for (i, row) in parsed.matrix.col_payoffs.iter().enumerate() {
+            if row.len() != n_cols {
+                return Err(anyhow!(
+                    "col_payoffs row {} has length {}, expected {}",
+                    i, row.len(), n_cols
+                ));
+            }
+        }
 
         let max_iter = parsed.max_iterations.unwrap_or(500);
+        if max_iter > MAX_ITERATIONS {
+            return Err(anyhow!(
+                "max_iterations {} exceeds cap {}",
+                max_iter, MAX_ITERATIONS
+            ));
+        }
         let tol = parsed.tolerance.unwrap_or(1e-5);
 
         let mut row_counts = vec![1.0; n_rows];

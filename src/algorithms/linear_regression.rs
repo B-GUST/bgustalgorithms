@@ -21,6 +21,9 @@ struct LinearRegressionResultData {
     r2_score: f64,
 }
 
+/// Hard upper bound on iterations (DoS guard).
+const MAX_ITERATIONS: usize = 100_000;
+
 impl Algorithm for LinearRegressionAlgorithm {
     fn metadata(&self) -> AlgorithmMetadata {
         AlgorithmMetadata {
@@ -46,6 +49,9 @@ impl Algorithm for LinearRegressionAlgorithm {
         let n = parsed.x.len() as f64;
         let lr = parsed.learning_rate.unwrap_or(0.01);
         let epochs = parsed.epochs.unwrap_or(200);
+        if epochs > MAX_ITERATIONS {
+            return Err(anyhow!("epochs {} exceeds cap {}", epochs, MAX_ITERATIONS));
+        }
 
         let mut w = 0.0f64;
         let mut b = 0.0f64;

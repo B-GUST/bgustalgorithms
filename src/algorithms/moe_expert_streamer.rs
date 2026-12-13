@@ -1,9 +1,8 @@
 use crate::traits::{Algorithm, AlgorithmInput, AlgorithmMetadata, AlgorithmOutput};
 use anyhow::{anyhow, Result};
-use memmap2::MmapOptions;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
-use std::fs::File;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 pub struct MoeExpertStreamerAlgorithm;
@@ -24,6 +23,64 @@ struct MoeResultData {
     gating_probabilities: Vec<f64>,
     output_vector: Vec<f64>,
     bytes_streamed: usize,
+}
+
+/// Canonical directory that is allowed to contain expert weight files.
+const DEFAULT_MODELS_DIR: &str = "models";
+const MODELS_DIR_ENV: &str = "BGUST_MODELS_DIR";
+/// Hard cap on streamed weight file size (bytes) to bound memory / I/O.
+const MAX_WEIGHTS_BYTES: u64 = 64 * 1024 * 1024;
+/// Only these on-disk weight formats are permitted.
+const ALLOWED_WEIGHTS_EXTS: [&str; 2] = ["bin", "safetensors"];
+
+fn models_dir() -> Result<PathBuf> {
+    let raw = std::env::var(MODELS_DIR_ENV).unwrap_or_else(|_| DEFAULT_MODELS_DIR.to_string());
+    let canonical = Path::new(&raw)
+        .canonicalize()
+        .map_err(|e| anyhow!("MODELS_DIR '{}' is not a readable directory: {}", raw, e))?;
+    if !canonical.is_dir() {
+        return Err(anyhow!("MODELS_DIR '{}' is not a directory", raw));
+    }
+    Ok(canonical)
+}
+
+/// Resolve `requested` strictly inside `MODELS_DIR`, rejecting traversal and
+/// disallowed extensions. Returns the canonical (symlink-resolved) path.
+fn resolve_weights_file(requested: &str) -> Result<PathBuf> {
+    let models = models_dir()?;
+    let candidate = Path::new(requested);
+    let joined = if candidate.is_absolute() {
+        candidate.to_path_buf()
+    } else {
+        models.join(candidate)
+    };
+    let canonical = joined
+        .canonicalize()
+        .map_err(|_| anyhow!("weights_file_path '{}' does not resolve inside MODELS_DIR", requested))?;
+    if !canonical.starts_with(&models) {
+        return Err(anyhow!("weights_file_path '{}' escapes MODELS_DIR", requested));
+    }
+    let ext_ok = canonical
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| ALLOWED_WEIGHTS_EXTS.contains(&e))
+        .unwrap_or(false);
+    if !ext_ok {
+        return Err(anyhow!("weights_file_path '{}' has a disallowed extension", requested));
+    }
+    if !canonical.is_file() {
+        return Err(anyhow!("weights_file_path '{}' is not a regular file", requested));
+    }
+    Ok(canonical)
+}
+
+/// Safe, size-bounded read of the already-validated weight file (no `unsafe`, no mmap).
+fn read_weights_safely(path: &Path) -> Result<Vec<u8>> {
+    let meta = std::fs::metadata(path).map_err(|e| anyhow!("cannot stat weights file: {}", e))?;
+    if meta.len() > MAX_WEIGHTS_BYTES {
+        return Err(anyhow!("weights file size {} exceeds cap {}", meta.len(), MAX_WEIGHTS_BYTES));
+    }
+    std::fs::read(path).map_err(|e| anyhow!("cannot read weights file: {}", e))
 }
 
 impl Algorithm for MoeExpertStreamerAlgorithm {
@@ -84,33 +141,33 @@ impl Algorithm for MoeExpertStreamerAlgorithm {
         let mut bytes_streamed = 0;
 
         if let Some(ref path) = parsed.weights_file_path {
-            if let Ok(file) = File::open(path) {
-                if let Ok(mmap) = unsafe { MmapOptions::new().map(&file) } {
-                    bytes_streamed = mmap.len();
-                    // Process slice from mmap buffer
-                    let mmap_slice = &mmap[..];
-                    let chunk_size = (mmap_slice.len() / parsed.num_experts).max(1);
+            // Strict confinement: the path must resolve inside MODELS_DIR with an
+            // allowed extension; then read safely (no `unsafe` mmap) and size-bounded.
+            let resolved = resolve_weights_file(path)?;
+            let weights_bytes = read_weights_safely(&resolved)?;
+            bytes_streamed = weights_bytes.len();
+            let chunk_size = (weights_bytes.len() / parsed.num_experts).max(1);
 
-                    for (expert_idx, weight_prob) in &top_k_experts {
-                        let start = expert_idx * chunk_size;
-                        let end = (start + chunk_size).min(mmap_slice.len());
-                        if start < mmap_slice.len() {
-                            let expert_bytes = &mmap_slice[start..end];
-                            // Parallel SIMD computation over streamed bytes
-                            let partial: Vec<f64> = parsed
-                                .input_vector
-                                .par_iter()
-                                .enumerate()
-                                .map(|(i, &x)| {
-                                    let b = expert_bytes.get(i % expert_bytes.len()).copied().unwrap_or(1);
-                                    let val = (b as f64) / 255.0;
-                                    x * val * weight_prob
-                                })
-                                .collect();
+            for (expert_idx, weight_prob) in &top_k_experts {
+                let start = expert_idx * chunk_size;
+                let end = (start + chunk_size).min(weights_bytes.len());
+                if start < weights_bytes.len() {
+                    let expert_bytes = &weights_bytes[start..end];
+                    if !expert_bytes.is_empty() {
+                        // Parallel computation over streamed bytes
+                        let partial: Vec<f64> = parsed
+                            .input_vector
+                            .par_iter()
+                            .enumerate()
+                            .map(|(i, &x)| {
+                                let b = expert_bytes.get(i % expert_bytes.len()).copied().unwrap_or(1);
+                                let val = (b as f64) / 255.0;
+                                x * val * weight_prob
+                            })
+                            .collect();
 
-                            for (out, p) in output_vector.iter_mut().zip(partial.iter()) {
-                                *out += p;
-                            }
+                        for (out, p) in output_vector.iter_mut().zip(partial.iter()) {
+                            *out += p;
                         }
                     }
                 }

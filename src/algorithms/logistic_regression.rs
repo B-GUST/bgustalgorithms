@@ -21,6 +21,9 @@ struct LogisticRegressionResultData {
     accuracy: f64,
 }
 
+/// Hard upper bound on iterations (DoS guard).
+const MAX_ITERATIONS: usize = 100_000;
+
 impl Algorithm for LogisticRegressionAlgorithm {
     fn metadata(&self) -> AlgorithmMetadata {
         AlgorithmMetadata {
@@ -46,6 +49,9 @@ impl Algorithm for LogisticRegressionAlgorithm {
         let n = parsed.x.len() as f64;
         let lr = parsed.learning_rate.unwrap_or(0.1);
         let epochs = parsed.epochs.unwrap_or(200);
+        if epochs > MAX_ITERATIONS {
+            return Err(anyhow!("epochs {} exceeds cap {}", epochs, MAX_ITERATIONS));
+        }
 
         let sigmoid = |z: f64| -> f64 { 1.0 / (1.0 + (-z).exp()) };
 
