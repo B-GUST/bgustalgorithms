@@ -1,44 +1,47 @@
-# `bgustalgorithms` — Forja de Algoritmos Reutilizables
+# `bgustalgorithms`
 
-**Part of the B-GUST Ecosystem — bgustops.com · services@bgustops.com**
+[![Crates.io](https://img.shields.io/crates/v/bgustalgorithms.svg)](https://crates.io/crates/bgustalgorithms) [![Docs.rs](https://docs.rs/bgustalgorithms/badge.svg)](https://docs.rs/bgustalgorithms) [![License](https://img.shields.io/badge/license-AGPL--3.0%20%7C%20Commercial-orange.svg)](./LICENSE) [![Rust](https://img.shields.io/badge/rust-1.85%2B-orange.svg)](https://www.rust-lang.org) [![GitHub](https://img.shields.io/badge/github-B--GUST%2Fbgustalgorithms-181717.svg)](https://github.com/B-GUST/bgustalgorithms) [![Docs](https://img.shields.io/badge/docs-mdBook-blue.svg)](https://bgustops.com/docs)
 
----
-
-## 1. 🎯 Propósito & Concepción
-`bgustalgorithms` aísla los algoritmos puros no-neuronales como piezas lego desacopladas para ser reutilizadas en N proyectos simultáneos.
+**Reusable Statistical, Optimization, and Data-Parallel Rust Algorithm Forge Microservice (`Axum` + `Rayon` + `SurrealDB`).**
 
 ---
 
-## 2. ⚡ ¿Qué hace?
-- **Catálogo de 12 Algoritmos**: BFS, DFS, Greedy, PriorityQueue, PageRank, HMM, LinearRegression, LogisticRegression, CosineSimilarity, SentimentLexicon, NashEquilibrium, MonteCarloRisk.
-- **MoE Disk Streaming**: Transmisión mmap2 de expertos cuantizados a INT4.
+## Features
+
+- **Parallel Compute (`Rayon`)** — Multi-core data-parallel execution of numerical, scoring, and optimization routines in safe Rust.
+- **Persistent Algorithm Registry** — Stores configurations and benchmarked runs in SurrealDB with OpenAPI documentation (`utoipa`).
+- **Secured API Surface** — Built on `bgust-common` JWT middleware and CORS controls.
+
+## Installation & Quickstart
+
+```bash
+cargo install bgustalgorithms
+bgustalgorithms
+```
+
+## Attributions & Credits
+
+- [`rayon`](https://github.com/rayon-rs/rayon) (MIT / Apache-2.0) — Data-parallelism library for Rust
+- [`axum`](https://github.com/tokio-rs/axum), [`surrealdb`](https://github.com/surrealdb/surrealdb), [`utoipa`](https://github.com/juhaku/utoipa), [`bgust-common`](https://github.com/B-GUST/bgust-common)
 
 ---
 
-## 3. 🛑 Alcance & Límites
-- **Qué hace**: Invocación algorítmica pura con soporte multi-tenant.
-- **Qué NO hace**: No contiene modelos neuronales pesados (aislados en `bgusttrainer`).
+## Contributing
+
+Contributions from the open-source community are warmly welcome!
+
+1. Fork this repository and create a branch (`git checkout -b feat/your-improvement`).
+2. Run formatting, linting, and tests before opening a PR:
+   ```bash
+   cargo fmt --check
+   CARGO_BUILD_JOBS=2 cargo clippy -j 2 --all-targets
+   CARGO_BUILD_JOBS=2 cargo test -j 2
+   ```
+3. Follow the guidelines in [`CONTRIBUTING.md`](./CONTRIBUTING.md) and never commit `.env` files, credentials, or binary model weights.
+4. Open a Pull Request describing **why** the change matters, **what** changed, and **how** it was tested.
 
 ---
 
-## 4. 💡 Casos de Uso
-- Ejecución de PageRank para grafos de conocimiento.
-- Simulación Monte Carlo de riesgos sin sobrecarga de ML.
+## License
 
----
-
-## 5. 🛠️ Arquitectura & Dependencias
-- **Rust Edition 2021**
-- `axum`, `utoipa`, `memmap2`, `faer`, `nalgebra`.
-
----
-
-## 6. 🔌 Referencia de API
-- `GET /v1/algorithms`: Lista el catálogo con metadatos.
-- `POST /v1/algorithms/{name}/run`: Ejecuta el algoritmo especificado.
-
----
-
-## 7. 🏆 Estado & Diferenciación de Mercado
-- **Estado**: Producción (v0.2.0) en puerto `8088`.
-- **Diferenciación**: Ejecución ultra-rápida en CPU con SIMD AVX2.
+Dual-licensed under **AGPL-3.0-only** ([`LICENSE`](./LICENSE)) and the optional **B-GUST Commercial License** ([`COMMERCIAL_LICENSE.md`](./COMMERCIAL_LICENSE.md)).
